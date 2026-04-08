@@ -1,19 +1,21 @@
-FROM python:3.11-slim AS builder
-
-WORKDIR /build
-RUN pip install --no-cache-dir --upgrade pip setuptools "wheel>=0.46.2" "jaraco.context>=6.1.0"
-COPY requirements.txt .
-RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
-
 FROM python:3.11-slim
 
 WORKDIR /app
 
-COPY --from=builder /install /usr/local
+# 安装 uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
-# ✨ 必须最后运行升级命令，确保完全覆盖旧版本
-RUN pip install --no-cache-dir --upgrade "wheel>=0.46.2" "jaraco.context>=6.1.0"
+# 先拷贝依赖文件，利用缓存
+COPY requirements.txt .
 
+# 用 uv 安装依赖（带代理）
+ENV HTTP_PROXY=http://127.0.0.1:7890
+ENV HTTPS_PROXY=http://127.0.0.1:7890
+RUN uv pip install --system --no-cache -r requirements.txt
+ENV HTTP_PROXY=
+ENV HTTPS_PROXY=
+
+# 拷贝代码
 COPY . .
 
 CMD ["python", "main.py"]
