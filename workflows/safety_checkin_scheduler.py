@@ -430,6 +430,35 @@ def _report_timeout(state: SafetyCheckinState) -> SafetyCheckinState:
     return {**state, "report_text": report, "done": True}
 
 
+async def _try_write_tencent_docs(cfg: dict, report: str) -> str:
+    """全员报平安完成后，尝试自动填写腾讯文档。
+
+    成功或失败都会在 report 后追加提示信息。
+    """
+    try:
+        from workflows.tencent_docs_service import TencentDocsService
+
+        docs = TencentDocsService()
+        now = _now()
+        sheet_row = int(cfg.get("sheet_row", 15))
+
+        success = docs.write_safe_report(
+            row=sheet_row,
+            month=now.month,
+            day=now.day,
+            text="无异常",
+        )
+        if success:
+            _log("Tencent docs: successfully written '无异常'")
+            return report + "\n✅ 已自动填写腾讯文档"
+        else:
+            _log("Tencent docs: write_safe_report returned False (date column not found?)")
+            return report + "\n⚠️ 腾讯文档填写失败，请手动填写"
+    except Exception as e:
+        _log(f"Tencent docs write failed: {e}")
+        return report + "\n⚠️ 腾讯文档填写失败，请手动填写"
+
+
 # ─────────────────────────────────────────────
 # 简化版状态更新（替代 LangGraph 循环）
 # ─────────────────────────────────────────────
@@ -625,10 +654,12 @@ class SafetyCheckinScheduler:
             })
             _log(f"Next round: {round_num}, escalation={next_escalation}, pending={len(pending)}")
 
-        # ── 循环结束：全员完成或已达3轮 ─────────────────────────
+        # ── 循环结束：全员完成或已达上限轮次 ─────────────────────
         if not current_state.get("pending"):
             report_state = _report_completed(current_state)
             report = report_state.get("report_text", "")
+            # 全员完成 → 自动填写腾讯文档
+            report = await _try_write_tencent_docs(cfg, report)
         else:
             report_state = _report_timeout(current_state)
             report = report_state.get("report_text", "")

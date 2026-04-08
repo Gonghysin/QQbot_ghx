@@ -311,4 +311,7 @@ safety_checkin_config:
     checkin_keyword: "1"
     # 可选：数据库路径
     db_path: "data/safety_checkin.db"
+    # 腾讯文档：填写行号（我们班对应第15行）
+    # 凭证（FILE_ID、SHEET_ID 等）在 .env 中配置
+    sheet_row: 15
 
